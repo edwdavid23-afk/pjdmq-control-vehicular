@@ -1,6 +1,7 @@
 
-const CACHE_NAME = "pjdmq-v1";
-const FILES = [
+const CACHE_NAME = "pjdmq-app-v1";
+
+const ARCHIVOS = [
   "./",
   "./index.html",
   "./manifest.json"
@@ -8,7 +9,7 @@ const FILES = [
 
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(FILES))
+    caches.open(CACHE_NAME).then(cache => cache.addAll(ARCHIVOS))
   );
   self.skipWaiting();
 });
