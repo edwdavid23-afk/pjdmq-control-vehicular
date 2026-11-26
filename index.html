@@ -1,0 +1,211 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1930">
+  <title>PJ-DMQ | Control Vehicular</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    *{box-sizing:border-box}
+    body{
+      margin:0;background:#eef2f7;color:#17243a;
+      font-family:Arial,Helvetica,sans-serif
+    }
+    header{
+      background:#0b1930;color:white;padding:20px;
+      border-bottom:4px solid #c5a04a
+    }
+    .brand{display:flex;align-items:center;gap:14px}
+    .logo{
+      width:54px;height:54px;border:2px solid #c5a04a;
+      border-radius:50%;display:flex;align-items:center;
+      justify-content:center;color:#c5a04a;font-size:25px
+    }
+    header h1{font-size:19px;margin:0}
+    header p{font-size:12px;color:#c5a04a;margin:5px 0 0}
+    main{max-width:680px;margin:auto;padding:16px}
+    .card{
+      background:white;padding:20px;border-radius:16px;
+      margin-bottom:16px;box-shadow:0 4px 14px #14233a12
+    }
+    h2{font-size:17px;margin-top:0}
+    label{display:block;font-weight:bold;font-size:13px;margin:14px 0 7px}
+    input,textarea,button{
+      width:100%;padding:13px;border-radius:10px;
+      font-size:15px
+    }
+    input,textarea{border:1px solid #d5dce7;background:#fff}
+    button{
+      border:none;background:#102440;color:white;
+      font-weight:bold;cursor:pointer
+    }
+    button.gold{background:#c5a04a;color:#0b1930}
+    button:disabled{opacity:.5}
+    .plate-row{display:flex;gap:9px}
+    .plate-row input{min-width:0;flex:1;text-transform:uppercase}
+    .plate-row button{width:115px}
+    .vehicle{
+      background:#f5f7fa;padding:12px;border-radius:10px;
+      margin-top:12px;line-height:1.7;font-size:14px
+    }
+    #map{height:310px;border-radius:12px;margin-top:12px}
+    .photo-box{
+      border:1px dashed #aab6c7;padding:18px;
+      border-radius:12px;text-align:center;margin-top:12px
+    }
+    .photo-box button{margin-top:10px}
+    .hidden{display:none!important}
+    .muted{font-size:12px;color:#69788c}
+    .status{padding:12px;border-radius:10px;margin-top:12px}
+    footer{text-align:center;padding:20px;font-size:11px;color:#718096}
+  </style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo" id="logo">◈</div>
+    <div>
+      <h1>POLICÍA JUDICIAL DMQ</h1>
+      <p>CONTROL DEL PARQUE AUTOMOTOR</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Registro diario vehicular</h2>
+    <p class="muted">Ingrese la placa del vehículo asignado.</p>
+    <label for="placa">PLACA DEL VEHÍCULO</label>
+    <div class="plate-row">
+      <input id="placa" placeholder="Ej. PEA1234" maxlength="10">
+      <button onclick="buscarPlaca()">BUSCAR</button>
+    </div>
+    <div id="vehiculo" class="vehicle hidden"></div>
+    <div id="estado" class="status hidden"></div>
+  </section>
+
+  <section class="card hidden" id="registro">
+    <h2>Ubicación del vehículo</h2>
+    <p class="muted">Seleccione en el mapa dónde dejó el vehículo.</p>
+    <button class="gold" onclick="obtenerGPS()">UTILIZAR GPS</button>
+    <div id="map"></div>
+    <label>REFERENCIA DEL LUGAR</label>
+    <textarea id="referencia" rows="3"
+      placeholder="Indique el cuartel, patio, parqueadero o lugar donde quedó el vehículo"></textarea>
+    <p class="muted">Puede mover el marcador para ajustar la ubicación.</p>
+  </section>
+
+  <section class="card hidden" id="fotos">
+    <h2>Registro fotográfico</h2>
+    <div class="photo-box">
+      <p>Adjunte evidencia fotográfica del vehículo.</p>
+      <label>Tomar fotografía</label>
+      <input type="file" id="camara" accept="image/*" capture="environment">
+      <label>Seleccionar desde galería</label>
+      <input type="file" id="galeria" accept="image/*" multiple>
+    </div>
+    <div id="preview"></div>
+  </section>
+
+  <section class="card hidden" id="enviar">
+    <button class="gold" onclick="registrar()">REGISTRAR CONTROL</button>
+  </section>
+
+  <section class="card hidden" id="confirmacion"></section>
+</main>
+
+<footer>
+  POLICÍA JUDICIAL DEL DISTRITO METROPOLITANO DE QUITO
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let vehiculoActual=null;
+let mapa=null;
+let marcador=null;
+let lat=null,lng=null;
+let fotosSeleccionadas=[];
+
+function mostrarEstado(mensaje,tipo="info"){
+  const e=document.getElementById("estado");
+  e.textContent=mensaje;
+  e.classList.remove("hidden");
+  e.style.background=tipo==="error"?"#fde8e8":"#e8f0f8";
+}
+
+function buscarPlaca(){
+  const p=document.getElementById("placa").value.trim().toUpperCase();
+  if(!p){
+    mostrarEstado("Ingrese la placa del vehículo.","error");
+    return;
+  }
+  mostrarEstado("La conexión con la base de datos se habilitará en el siguiente paso.");
+}
+
+function prepararMapa(){
+  if(mapa)return;
+  mapa=L.map("map").setView([-0.1807,-78.4678],13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19,
+    attribution:"© OpenStreetMap"
+  }).addTo(mapa);
+  marcador=L.marker([-0.1807,-78.4678],{draggable:true}).addTo(mapa);
+  marcador.on("dragend",()=>{
+    const pos=marcador.getLatLng();
+    lat=pos.lat;lng=pos.lng;
+  });
+  mapa.on("click",e=>{
+    marcador.setLatLng(e.latlng);
+    lat=e.latlng.lat;lng=e.latlng.lng;
+  });
+  lat=-0.1807;lng=-78.4678;
+}
+
+function obtenerGPS(){
+  if(!navigator.geolocation){
+    mostrarEstado("Este navegador no permite obtener GPS.","error");
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(pos=>{
+    lat=pos.coords.latitude;
+    lng=pos.coords.longitude;
+    prepararMapa();
+    marcador.setLatLng([lat,lng]);
+    mapa.setView([lat,lng],17);
+  },()=>{
+    mostrarEstado("No se pudo obtener la ubicación. Revise los permisos del navegador.","error");
+  },{enableHighAccuracy:true,timeout:15000});
+}
+
+function registrar(){
+  mostrarEstado("La función de guardado se conectará con el sistema en el siguiente paso.");
+}
+
+document.getElementById("camara").addEventListener("change",e=>{
+  fotosSeleccionadas=[...fotosSeleccionadas,...e.target.files];
+  mostrarFotos();
+});
+document.getElementById("galeria").addEventListener("change",e=>{
+  fotosSeleccionadas=[...fotosSeleccionadas,...e.target.files];
+  mostrarFotos();
+});
+
+function mostrarFotos(){
+  const cont=document.getElementById("preview");
+  cont.innerHTML="";
+  fotosSeleccionadas.forEach((f,i)=>{
+    const div=document.createElement("div");
+    div.textContent=(i+1)+". "+f.name;
+    div.style.padding="8px";
+    cont.appendChild(div);
+  });
+}
+
+// Inicialización visual del mapa pendiente de conexión
+// con el flujo real de consulta de placas.
+</script>
+</body>
+</html>
